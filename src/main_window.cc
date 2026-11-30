@@ -325,13 +325,14 @@ MainWindow::save_image()
 
 	QSettings settings;
 	auto const directory = settings.value ("files/export_directory", _image_directory).toString();
-	auto const default_path = QDir (directory).filePath (QFileInfo (source_path).completeBaseName() + "-view.png");
+	auto const default_path = QDir (directory).filePath (QFileInfo (source_path).completeBaseName() + "-view.jpg");
 	QFileDialog file_dialog (this, Translations::tr ("Save image"), directory);
 	file_dialog.setOption (QFileDialog::DontUseNativeDialog);
 	file_dialog.setAcceptMode (QFileDialog::AcceptSave);
 	auto const jpeg_filter = Translations::tr ("JPEG image (*.jpg *.jpeg)");
-	file_dialog.setNameFilters ({ Translations::tr ("PNG image (*.png)"), jpeg_filter });
-	file_dialog.setDefaultSuffix ("png");
+	file_dialog.setNameFilters ({ jpeg_filter, Translations::tr ("PNG image (*.png)") });
+	file_dialog.selectNameFilter (jpeg_filter);
+	file_dialog.setDefaultSuffix ("jpg");
 	file_dialog.selectFile (default_path);
 	connect (&file_dialog, &QFileDialog::filterSelected, &file_dialog, [&file_dialog, jpeg_filter] (QString const& filter) {
 		file_dialog.setDefaultSuffix (filter == jpeg_filter ? "jpg" : "png");

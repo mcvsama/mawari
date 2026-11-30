@@ -253,7 +253,8 @@ sampling and additional polar sampling reduce aliasing. The result contains
 the image alone. Export is independent of screen resolution and GPU texture
 limits; it can use source details lost in a downscaled preview.
 
-Choose lossless **PNG** or **JPEG** at quality 95. A progress dialog reports
+The default format is **JPEG** at quality 95, with a `.jpg` filename. Lossless
+**PNG** is also available. A progress dialog reports
 source reading, preparation, completed rendering rows and image encoding.
 Cancel prevents the output from being committed; decoding may need to finish
 before cancellation takes effect. An existing destination is replaced only
