@@ -16,4 +16,5 @@ Exec=mawari %f
 Icon=mawari
 Terminal=false
 Categories=Graphics;Viewer;Photography;
+MimeType=image/jpeg;image/png;image/gif;image/bmp;image/tiff;image/webp;
 StartupWMClass=Mawari

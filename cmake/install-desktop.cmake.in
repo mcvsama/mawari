@@ -27,4 +27,18 @@ string(REPLACE "Exec=mawari %f" "Exec=\"${mawari_exec}\" %f" mawari_desktop "${m
 # An absolute PNG path also works when the desktop has cached an icon-name miss.
 string(REPLACE "\\" "\\\\" mawari_icon "${mawari_datadir}/icons/hicolor/256x256/apps/mawari.png")
 string(REPLACE "Icon=mawari\n" "Icon=${mawari_icon}\n" mawari_desktop "${mawari_desktop}")
+string(REGEX REPLACE "MimeType=[^\n]*" "MimeType=${mawari_image_mime_types}" mawari_desktop "${mawari_desktop}")
 file(WRITE "$ENV{DESTDIR}${mawari_datadir}/applications/mawari.desktop" "${mawari_desktop}")
+
+# Register supported file types without changing the user's default application.
+# Package staging must leave cache rebuilding to the package's installation step.
+if("$ENV{DESTDIR}" STREQUAL "")
+    find_program(mawari_update_desktop_database update-desktop-database NO_CACHE)
+    if(mawari_update_desktop_database)
+        execute_process(COMMAND "${mawari_update_desktop_database}" "${mawari_datadir}/applications"
+            RESULT_VARIABLE mawari_desktop_database_result)
+        if(NOT mawari_desktop_database_result EQUAL 0)
+            message(WARNING "Mawari was installed, but the desktop MIME cache could not be refreshed.")
+        endif()
+    endif()
+endif()

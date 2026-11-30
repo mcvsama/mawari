@@ -77,6 +77,13 @@ installed executable path, so launching from the menu does not depend on
 the Plasma 6 menu cache with `kbuildsycoca6` when available in a D-Bus session.
 If the entry does not appear immediately, log out and back in.
 
+Mawari also appears under **Open With** for images in Dolphin. At installation,
+the supported image MIME types are read from the installed Qt image plugins,
+including JPEG, PNG and any other available codecs. Installing additional image
+plugins and rerunning `make install` updates this list. Installation refreshes
+the desktop MIME cache when `update-desktop-database` is available. Existing
+default application choices are preserved.
+
 Install updates by running `make install` again. A different prefix can be
 selected with `make install PREFIX=/your/install/directory`; the prefix's
 `share` directory must be visible to the desktop through `XDG_DATA_DIRS`.

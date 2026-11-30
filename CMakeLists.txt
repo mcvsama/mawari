@@ -84,6 +84,9 @@ qt_add_executable(mawari src/main.cc assets/mawari.qrc)
 target_link_libraries(mawari PRIVATE mawari_core Qt6::Svg)
 install(TARGETS mawari RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} BUNDLE DESTINATION .)
 if(UNIX AND NOT APPLE)
+    add_executable(mawari_image_mime_types tools/image_mime_types.cc)
+    target_link_libraries(mawari_image_mime_types PRIVATE Qt6::Gui)
+    add_dependencies(mawari mawari_image_mime_types)
     configure_file(cmake/install-desktop.cmake.in install-desktop.cmake @ONLY)
     install(FILES assets/mawari.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
     install(FILES assets/mawari.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
@@ -91,6 +94,9 @@ if(UNIX AND NOT APPLE)
         install(FILES "${CMAKE_CURRENT_BINARY_DIR}/icons/${size}/mawari.png"
             DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/${size}x${size}/apps")
     endforeach()
+    install(CODE "execute_process(COMMAND [==[$<TARGET_FILE:mawari_image_mime_types>]==]
+        OUTPUT_VARIABLE mawari_image_mime_types OUTPUT_STRIP_TRAILING_WHITESPACE
+        COMMAND_ERROR_IS_FATAL ANY)")
     install(SCRIPT "${CMAKE_CURRENT_BINARY_DIR}/install-desktop.cmake")
 endif()
 
