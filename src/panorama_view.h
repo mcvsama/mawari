@@ -44,6 +44,14 @@ class PanoramaView final:
 	set_navigation_mode (NavigationMode);
 
 	void
+	set_middle_navigation_mode (NavigationMode);
+
+	[[nodiscard]]
+	NavigationMode
+	middle_navigation_mode() const
+		{ return _preferences.middle_navigation; }
+
+	void
 	set_hold_pan_sensitivity (double);
 
 	[[nodiscard]]
@@ -104,6 +112,9 @@ class PanoramaView final:
 	navigation_mode_changed (NavigationMode);
 
 	void
+	middle_navigation_mode_changed (NavigationMode);
+
+	void
 	projection_mode_changed (ProjectionMode);
 
 	void
@@ -162,6 +173,10 @@ class PanoramaView final:
 	keyPressEvent (QKeyEvent*) override;
 
   private:
+	[[nodiscard]]
+	NavigationMode
+	active_navigation_mode() const;
+
 	void
 	start_panning();
 
@@ -235,8 +250,8 @@ class PanoramaView final:
 	QPointF			_pointer;
 	QPointF			_pan_origin { 0.5, 0.5 };
 	QPointF			_last_drag_position;
-	bool			_dragging		= false;
-	bool			_pan_button_down = false;
+	Qt::MouseButton	_navigation_button = Qt::NoButton;
+	NavigationMode	_gesture_navigation = NavigationMode::ClickAndDrag;
 	bool			_pointer_inside	= false;
 	bool			_menu_open		= false;
 };

@@ -157,6 +157,11 @@ MainWindow::MainWindow (QWidget* const parent):
 		update_view_status();
 		update_sensitivity_ui();
 	});
+	connect (_view, &PanoramaView::middle_navigation_mode_changed, this, [this] (NavigationMode const mode) {
+		_preferences.middle_navigation = mode;
+		_preferences.save();
+		update_sensitivity_ui();
+	});
 	connect (_view, &PanoramaView::projection_mode_changed, this, [this] (ProjectionMode const mode) {
 		_preferences.projection = mode;
 		_preferences.default_fov = std::clamp (_preferences.default_fov, 10.0, _view->camera().maximum_fov());
@@ -464,7 +469,8 @@ MainWindow::show_preferences()
 	{
 		auto const next = dialog.preferences();
 		auto const view_changed = next.default_fov != _preferences.default_fov || next.fov_axis != _preferences.fov_axis
-			|| next.navigation != _preferences.navigation || next.projection != _preferences.projection;
+			|| next.navigation != _preferences.navigation || next.middle_navigation != _preferences.middle_navigation
+			|| next.projection != _preferences.projection;
 		_preferences = next;
 		_preferences.save();
 		if (view_changed)
@@ -512,7 +518,8 @@ MainWindow::update_sensitivity_ui()
 	_sensitivity_controls->setToolTip (Translations::tr (
 		"Hold to pan sensitivity. Higher values turn faster with smaller pointer movements."));
 	_sensitivity_slider->setAccessibleName (Translations::tr ("Hold to pan sensitivity"));
-	_sensitivity_controls->setEnabled (_preferences.navigation == NavigationMode::HoldToPan);
+	_sensitivity_controls->setEnabled (_preferences.navigation == NavigationMode::HoldToPan
+		|| _preferences.middle_navigation == NavigationMode::HoldToPan);
 }
 
 

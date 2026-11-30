@@ -336,6 +336,7 @@ PanoramaView::apply_preferences (Preferences const& preferences)
 	_camera.axis = preferences.fov_axis;
 	set_projection_mode (preferences.projection);
 	set_navigation_mode (preferences.navigation);
+	set_middle_navigation_mode (preferences.middle_navigation);
 	reset_fov();
 }
 
@@ -348,6 +349,15 @@ PanoramaView::set_navigation_mode (NavigationMode const mode)
 	stop_motion();
 	update_cursor();
 	emit navigation_mode_changed (mode);
+}
+
+
+void
+PanoramaView::set_middle_navigation_mode (NavigationMode const mode)
+{
+	_preferences.middle_navigation = mode;
+	stop_motion();
+	emit middle_navigation_mode_changed (mode);
 }
 
 
@@ -591,22 +601,31 @@ PanoramaView::mousePressEvent (QMouseEvent* const event)
 	_pointer_inside = rect().contains (_pointer.toPoint());
 	setFocus (Qt::MouseFocusReason);
 
-	if (event->button() == Qt::LeftButton && has_image() && !_loading &&
-		_preferences.navigation != NavigationMode::AutoPanning)
+	if ((event->button() == Qt::LeftButton || event->button() == Qt::MiddleButton) && has_image() && !_loading)
 	{
-		if (_preferences.navigation == NavigationMode::ClickAndDrag)
+		// A second button must not replace an in-progress gesture.
+		if (_navigation_button != Qt::NoButton)
 		{
-			_dragging = true;
-			_last_drag_position = event->position();
+			event->accept();
+			return;
 		}
+		auto const mode = event->button() == Qt::MiddleButton ? _preferences.middle_navigation : _preferences.navigation;
+		if (event->button() == Qt::LeftButton && mode == NavigationMode::AutoPanning)
+		{
+			QOpenGLWidget::mousePressEvent (event);
+			return;
+		}
+		stop_motion();
+		_navigation_button = event->button();
+		_gesture_navigation = mode;
+		if (mode == NavigationMode::ClickAndDrag)
+			_last_drag_position = event->position();
 		else
 		{
 			// Normalize the neutral point so it follows viewport resizing.
 			_pan_origin = { _pointer.x() / width(), _pointer.y() / height() };
-			_pan_button_down = true;
 			start_panning();
 		}
-
 		update_cursor();
 		event->accept();
 	}
@@ -618,16 +637,8 @@ PanoramaView::mousePressEvent (QMouseEvent* const event)
 void
 PanoramaView::mouseReleaseEvent (QMouseEvent* const event)
 {
-	if (event->button() == Qt::LeftButton)
-	{
-		_dragging = false;
-		_pan_button_down = false;
-
-		if (_preferences.navigation == NavigationMode::HoldToPan)
-			_pan_timer.stop();
-
-		update_cursor();
-	}
+	if (event->button() == _navigation_button)
+		stop_motion();
 
 	QOpenGLWidget::mouseReleaseEvent (event);
 }
@@ -639,7 +650,15 @@ PanoramaView::mouseMoveEvent (QMouseEvent* const event)
 	_pointer = event->position();
 	_pointer_inside = rect().contains (_pointer.toPoint());
 
-	if (_dragging && (event->buttons() & Qt::LeftButton))
+	if (_navigation_button != Qt::NoButton && !event->buttons().testFlag (_navigation_button))
+	{
+		stop_motion();
+		event->accept();
+		return;
+	}
+
+	auto const mode = active_navigation_mode();
+	if (_navigation_button != Qt::NoButton && mode == NavigationMode::ClickAndDrag)
 	{
 		auto const delta = event->position() - _last_drag_position;
 		_last_drag_position = event->position();
@@ -669,8 +688,8 @@ PanoramaView::mouseMoveEvent (QMouseEvent* const event)
 		changed();
 	}
 
-	if (_preferences.navigation == NavigationMode::AutoPanning ||
-		(_preferences.navigation == NavigationMode::HoldToPan && _pan_button_down))
+	if (mode == NavigationMode::AutoPanning ||
+		(mode == NavigationMode::HoldToPan && _navigation_button != Qt::NoButton))
 		start_panning();
 
 	event->accept();
@@ -803,6 +822,13 @@ PanoramaView::keyPressEvent (QKeyEvent* const event)
 }
 
 
+NavigationMode
+PanoramaView::active_navigation_mode() const
+{
+	return _navigation_button == Qt::NoButton ? _preferences.navigation : _gesture_navigation;
+}
+
+
 void
 PanoramaView::start_panning()
 {
@@ -819,8 +845,9 @@ PanoramaView::update_panning()
 {
 	auto const dt = std::min (_pan_clock.restart() / 1000.0, 0.05);
 
-	if (_preferences.navigation == NavigationMode::ClickAndDrag ||
-		(_preferences.navigation == NavigationMode::HoldToPan && !_pan_button_down) || !_pointer_inside ||
+	auto const mode = active_navigation_mode();
+	if (mode == NavigationMode::ClickAndDrag ||
+		(mode == NavigationMode::HoldToPan && _navigation_button == Qt::NoButton) || !_pointer_inside ||
 		_menu_open || _loading || !has_image() || !isActiveWindow() ||
 		QApplication::activeModalWidget() || QApplication::activePopupWidget())
 	{
@@ -828,7 +855,7 @@ PanoramaView::update_panning()
 		return;
 	}
 
-	auto const hold_to_pan = _preferences.navigation == NavigationMode::HoldToPan;
+	auto const hold_to_pan = mode == NavigationMode::HoldToPan;
 	auto const response = [this, hold_to_pan] (double const value) {
 		constexpr auto threshold = 0.012;
 		// Short touchpad movements should produce useful speeds near the neutral point.
@@ -855,9 +882,9 @@ PanoramaView::update_cursor()
 {
 	if (!has_image())
 		setCursor (Qt::ArrowCursor);
-	else if (_dragging || _pan_button_down)
+	else if (_navigation_button != Qt::NoButton && active_navigation_mode() != NavigationMode::AutoPanning)
 		setCursor (Qt::BlankCursor);
-	else if (_preferences.navigation == NavigationMode::AutoPanning)
+	else if (active_navigation_mode() == NavigationMode::AutoPanning)
 		setCursor (Qt::CrossCursor);
 	else
 		setCursor (Qt::OpenHandCursor);
@@ -867,8 +894,7 @@ PanoramaView::update_cursor()
 void
 PanoramaView::stop_motion()
 {
-	_dragging = false;
-	_pan_button_down = false;
+	_navigation_button = Qt::NoButton;
 	_pan_timer.stop();
 	update_cursor();
 }

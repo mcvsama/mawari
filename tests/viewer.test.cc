@@ -148,6 +148,12 @@ class ViewerTest: public QObject
 	hold_to_pan_navigation();
 
 	void
+	mouse_button_preferences();
+
+	void
+	alternative_navigation();
+
+	void
 	drop_and_failed_load();
 
 	void
@@ -331,18 +337,14 @@ ViewerTest::preferences_round_trip()
 	QCOMPARE (Preferences::load().navigation, NavigationMode::HoldToPan);
 	PreferencesDialog hold_dialog (Preferences::load());
 	QCOMPARE (hold_dialog.preferences().navigation, NavigationMode::HoldToPan);
-	bool navigation_found = false;
-
-	for (auto* const combo: hold_dialog.findChildren<QComboBox*>())
-		if (combo->findText ("Hold to pan") >= 0)
-		{
-			navigation_found = true;
-			QCOMPARE (combo->currentText(), "Hold to pan");
-			combo->setCurrentIndex (combo->findText ("Click and drag"));
-			QCOMPARE (hold_dialog.preferences().navigation, NavigationMode::ClickAndDrag);
-		}
-
-	QVERIFY (navigation_found);
+	auto* const primary = hold_dialog.findChild<QComboBox*> ("primary_navigation");
+	auto* const middle = hold_dialog.findChild<QComboBox*> ("middle_navigation");
+	QVERIFY (primary);
+	QVERIFY (middle);
+	QCOMPARE (primary->currentText(), "Hold to pan");
+	primary->setCurrentIndex (primary->findData (static_cast<int> (NavigationMode::ClickAndDrag)));
+	QCOMPARE (hold_dialog.preferences().navigation, NavigationMode::ClickAndDrag);
+	QCOMPARE (hold_dialog.preferences().middle_navigation, NavigationMode::HoldToPan);
 
 	preferences.projection = ProjectionMode::SmallPlanet;
 	preferences.default_fov = 300.0;
@@ -395,6 +397,8 @@ ViewerTest::pan_sensitivity_slider()
 	QCOMPARE (slider->minimum(), 25);
 	QCOMPARE (slider->maximum(), 800);
 	QCOMPARE (slider->value(), 400);
+	QVERIFY (slider->isEnabled());
+	view->set_middle_navigation_mode (NavigationMode::ClickAndDrag);
 	QVERIFY (!slider->isEnabled());
 	view->set_navigation_mode (NavigationMode::HoldToPan);
 	QVERIFY (slider->isEnabled());
@@ -1072,6 +1076,162 @@ ViewerTest::hold_to_pan_navigation()
 	QCOMPARE (view.cursor().shape(), Qt::CrossCursor);
 	QTest::mouseRelease (&view, Qt::LeftButton, Qt::NoModifier, { 320, 160 });
 	QCOMPARE (view.cursor().shape(), Qt::CrossCursor);
+}
+
+
+void
+ViewerTest::mouse_button_preferences()
+{
+	QSettings settings;
+	settings.clear();
+	auto const clear_settings = qScopeGuard ([&] { settings.clear(); });
+	settings.setValue ("view/navigation", "autoPanning");
+	QCOMPARE (Preferences::load().navigation, NavigationMode::AutoPanning);
+	QCOMPARE (Preferences::load().middle_navigation, NavigationMode::HoldToPan);
+	for (auto const primary: { NavigationMode::ClickAndDrag, NavigationMode::AutoPanning, NavigationMode::HoldToPan })
+		for (auto const middle: { NavigationMode::ClickAndDrag, NavigationMode::AutoPanning, NavigationMode::HoldToPan })
+		{
+			Preferences preferences;
+			preferences.navigation = primary;
+			preferences.middle_navigation = middle;
+			preferences.save();
+			QCOMPARE (Preferences::load().navigation, primary);
+			QCOMPARE (Preferences::load().middle_navigation, middle);
+			PreferencesDialog dialog (Preferences::load());
+			QCOMPARE (dialog.preferences().navigation, primary);
+			QCOMPARE (dialog.preferences().middle_navigation, middle);
+		}
+	settings.setValue ("view/middleNavigation", "broken");
+	QCOMPARE (Preferences::load().middle_navigation, NavigationMode::HoldToPan);
+	settings.setValue ("ui/language", "en");
+	MainWindow window;
+	auto* const view = window.findChild<PanoramaView*>();
+	QVERIFY (view);
+	bool accepted = false;
+	QTimer::singleShot (0, &window, [&] {
+		auto* const dialog = dynamic_cast<PreferencesDialog*> (QApplication::activeModalWidget());
+		QVERIFY (dialog);
+		auto const close_dialog = qScopeGuard ([dialog] { if (dialog->isVisible()) dialog->reject(); });
+		for (auto const* name: { "primary_navigation", "middle_navigation" })
+		{
+			auto* const combo = dialog->findChild<QComboBox*> (name);
+			QVERIFY (combo);
+			combo->setCurrentIndex (combo->findData (static_cast<int> (NavigationMode::ClickAndDrag)));
+		}
+		dialog->accept();
+		accepted = true;
+	});
+	window.menuBar()->actions().front()->menu()->actions()[2]->trigger();
+	QVERIFY (accepted);
+	QCOMPARE (view->navigation_mode(), NavigationMode::ClickAndDrag);
+	QCOMPARE (view->middle_navigation_mode(), NavigationMode::ClickAndDrag);
+	QVERIFY (!window.findChild<QSlider*> ("hold_pan_sensitivity")->isEnabled());
+	view->set_middle_navigation_mode (NavigationMode::HoldToPan);
+	QVERIFY (window.findChild<QSlider*> ("hold_pan_sensitivity")->isEnabled());
+	QCOMPARE (Preferences::load().middle_navigation, NavigationMode::HoldToPan);
+	MainWindow restored;
+	QCOMPARE (restored.findChild<PanoramaView*>()->middle_navigation_mode(), NavigationMode::HoldToPan);
+}
+
+
+void
+ViewerTest::alternative_navigation()
+{
+	PanoramaView view;
+	view.resize (640, 320);
+	view.show();
+	view.activateWindow();
+	QVERIFY (QTest::qWaitForWindowActive (&view));
+	QSignalSpy loaded (&view, &PanoramaView::file_loaded);
+	view.load_file (_panorama_path);
+	QTRY_COMPARE (loaded.count(), 1);
+	auto const move = [&] (QPoint const& position, Qt::MouseButtons const buttons) {
+		QMouseEvent event (QEvent::MouseMove, position, view.mapToGlobal (position), Qt::NoButton, buttons, Qt::NoModifier);
+		QApplication::sendEvent (&view, &event);
+	};
+	for (auto const primary: { NavigationMode::ClickAndDrag, NavigationMode::AutoPanning, NavigationMode::HoldToPan })
+		for (auto const middle: { NavigationMode::ClickAndDrag, NavigationMode::AutoPanning, NavigationMode::HoldToPan })
+		{
+			Preferences preferences;
+			preferences.navigation = primary;
+			preferences.middle_navigation = middle;
+			view.apply_preferences (preferences);
+			auto const expected_loads = loaded.count() + 1;
+			view.load_file (_panorama_path);
+			QTRY_COMPARE (loaded.count(), expected_loads);
+			QSignalSpy primary_changes (&view, &PanoramaView::navigation_mode_changed);
+			auto const initial_yaw = view.camera().yaw;
+			QTest::mousePress (&view, Qt::MiddleButton, Qt::NoModifier, { 160, 160 });
+			if (middle == NavigationMode::AutoPanning)
+			{
+				QCOMPARE (view.cursor().shape(), Qt::CrossCursor);
+				QTRY_VERIFY (view.camera().yaw < initial_yaw - 1.0);
+			}
+			else
+			{
+				QCOMPARE (view.cursor().shape(), Qt::BlankCursor);
+				QTest::qWait (40);
+				QCOMPARE (view.camera().yaw, initial_yaw);
+				move ({ 440, 160 }, Qt::MiddleButton);
+				if (middle == NavigationMode::ClickAndDrag)
+					QVERIFY (view.camera().yaw < initial_yaw - 1.0);
+				else
+					QTRY_VERIFY (view.camera().yaw > initial_yaw + 1.0);
+			}
+			QTest::mouseRelease (&view, Qt::MiddleButton, Qt::NoModifier, { 440, 160 });
+			auto const stopped = view.camera().yaw;
+			QTest::qWait (40);
+			QCOMPARE (view.camera().yaw, stopped);
+			QCOMPARE (view.navigation_mode(), primary);
+			QCOMPARE (view.middle_navigation_mode(), middle);
+			QCOMPARE (primary_changes.count(), 0);
+			QCOMPARE (view.cursor().shape(), primary == NavigationMode::AutoPanning ? Qt::CrossCursor : Qt::OpenHandCursor);
+			QTest::mousePress (&view, Qt::LeftButton, Qt::NoModifier, { 320, 160 });
+			move ({ 480, 160 }, Qt::LeftButton);
+			if (primary == NavigationMode::ClickAndDrag)
+				QVERIFY (view.camera().yaw < stopped - 1.0);
+			else
+				QTRY_VERIFY (view.camera().yaw > stopped + 1.0);
+			QTest::mouseRelease (&view, Qt::LeftButton, Qt::NoModifier, { 480, 160 });
+			QEvent leave (QEvent::Leave);
+			QApplication::sendEvent (&view, &leave);
+		}
+
+	view.set_navigation_mode (NavigationMode::ClickAndDrag);
+	view.set_middle_navigation_mode (NavigationMode::HoldToPan);
+	QTest::mousePress (&view, Qt::MiddleButton, Qt::NoModifier, { 160, 160 });
+	QTest::mousePress (&view, Qt::LeftButton, Qt::NoModifier, { 160, 160 });
+	auto before = view.camera().yaw;
+	move ({ 440, 160 }, Qt::MiddleButton | Qt::LeftButton);
+	QTRY_VERIFY (view.camera().yaw > before + 1.0);
+	QTest::mouseRelease (&view, Qt::LeftButton, Qt::NoModifier, { 440, 160 });
+	QCOMPARE (view.cursor().shape(), Qt::BlankCursor);
+	before = view.camera().yaw;
+	QTRY_VERIFY (view.camera().yaw > before + 1.0);
+	QTest::mouseRelease (&view, Qt::MiddleButton, Qt::NoModifier, { 440, 160 });
+	QCOMPARE (view.cursor().shape(), Qt::OpenHandCursor);
+	for (int cancellation = 0; cancellation < 3; ++cancellation)
+	{
+		QTest::mousePress (&view, Qt::MiddleButton, Qt::NoModifier, { 160, 160 });
+		move ({ 440, 160 }, Qt::MiddleButton);
+		before = view.camera().yaw;
+		QTRY_VERIFY (view.camera().yaw > before + 1.0);
+		if (cancellation == 0)
+			QTest::keyClick (&view, Qt::Key_Escape);
+		else if (cancellation == 1)
+		{
+			QFocusEvent event (QEvent::FocusOut);
+			QApplication::sendEvent (&view, &event);
+		}
+		else
+			view.set_middle_navigation_mode (NavigationMode::HoldToPan);
+		before = view.camera().yaw;
+		move ({ 600, 160 }, Qt::MiddleButton);
+		QTest::qWait (40);
+		QCOMPARE (view.camera().yaw, before);
+		QCOMPARE (view.cursor().shape(), Qt::OpenHandCursor);
+		QTest::mouseRelease (&view, Qt::MiddleButton, Qt::NoModifier, { 600, 160 });
+	}
 }
 
 

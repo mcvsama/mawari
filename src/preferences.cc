@@ -56,6 +56,27 @@ navigation_mode_shortcut (NavigationMode const mode)
 }
 
 
+static NavigationMode
+read_navigation_mode (QString const& value, NavigationMode const fallback)
+{
+	if (value == "clickAndDrag")
+		return NavigationMode::ClickAndDrag;
+	if (value == "autoPanning")
+		return NavigationMode::AutoPanning;
+	if (value == "holdToPan")
+		return NavigationMode::HoldToPan;
+	return fallback;
+}
+
+
+static QString
+navigation_setting (NavigationMode const mode)
+{
+	return mode == NavigationMode::AutoPanning ? "autoPanning"
+		: mode == NavigationMode::HoldToPan ? "holdToPan" : "clickAndDrag";
+}
+
+
 Preferences
 Preferences::load()
 {
@@ -75,10 +96,8 @@ Preferences::load()
 	if (settings.value ("view/fovAxis").toString() == "vertical")
 		result.fov_axis = FovAxis::Vertical;
 
-	if (settings.value ("view/navigation").toString() == "autoPanning")
-		result.navigation = NavigationMode::AutoPanning;
-	else if (settings.value ("view/navigation").toString() == "holdToPan")
-		result.navigation = NavigationMode::HoldToPan;
+	result.navigation = read_navigation_mode (settings.value ("view/navigation").toString(), result.navigation);
+	result.middle_navigation = read_navigation_mode (settings.value ("view/middleNavigation").toString(), result.middle_navigation);
 
 	result.language = language_from_code (settings.value ("ui/language", "system").toString());
 	auto const sensitivity = settings.value ("view/holdPanSensitivity", result.hold_pan_sensitivity).toDouble (&valid);
@@ -111,9 +130,8 @@ Preferences::save() const
 	settings.setValue ("view/holdPanSensitivity", this->hold_pan_sensitivity);
 	settings.setValue ("view/defaultFov", this->default_fov);
 	settings.setValue ("view/fovAxis", this->fov_axis == FovAxis::Horizontal ? "horizontal" : "vertical");
-	auto const navigation = this->navigation == NavigationMode::AutoPanning ? "autoPanning"
-		: this->navigation == NavigationMode::HoldToPan ? "holdToPan" : "clickAndDrag";
-	settings.setValue ("view/navigation", navigation);
+	settings.setValue ("view/navigation", navigation_setting (this->navigation));
+	settings.setValue ("view/middleNavigation", navigation_setting (this->middle_navigation));
 	settings.setValue ("view/projection", this->projection == ProjectionMode::SmallPlanet ? "smallPlanet" : "standard");
 }
 
@@ -124,6 +142,7 @@ PreferencesDialog::PreferencesDialog (Preferences const& preferences, QWidget* c
 	_fov (new QDoubleSpinBox (this)),
 	_axis (new QComboBox (this)),
 	_navigation (new QComboBox (this)),
+	_middle_navigation (new QComboBox (this)),
 	_projection (new QComboBox (this)),
 	_language (new QComboBox (this))
 {
@@ -136,10 +155,16 @@ PreferencesDialog::PreferencesDialog (Preferences const& preferences, QWidget* c
 	_axis->addItems ({ Translations::tr ("Horizontal"), Translations::tr ("Vertical") });
 	_axis->setCurrentIndex (preferences.fov_axis == FovAxis::Horizontal ? 0 : 1);
 
+	_navigation->setObjectName ("primary_navigation");
+	_middle_navigation->setObjectName ("middle_navigation");
 	for (auto const mode: { NavigationMode::ClickAndDrag, NavigationMode::AutoPanning, NavigationMode::HoldToPan })
+	{
 		_navigation->addItem (navigation_mode_name (mode), static_cast<int> (mode));
+		_middle_navigation->addItem (navigation_mode_name (mode), static_cast<int> (mode));
+	}
 
 	_navigation->setCurrentIndex (_navigation->findData (static_cast<int> (preferences.navigation)));
+	_middle_navigation->setCurrentIndex (_middle_navigation->findData (static_cast<int> (preferences.middle_navigation)));
 
 	for (auto const mode: { ProjectionMode::Standard, ProjectionMode::SmallPlanet })
 		_projection->addItem (projection_mode_name (mode), static_cast<int> (mode));
@@ -154,6 +179,9 @@ PreferencesDialog::PreferencesDialog (Preferences const& preferences, QWidget* c
 	auto const add_explanation = [this, form] (QString const& text) {
 		auto* const explanation = new QLabel (text, this);
 		explanation->setWordWrap (true);
+		explanation->setAlignment (Qt::AlignTop);
+		explanation->setMinimumWidth (300);
+		explanation->setMinimumHeight (explanation->heightForWidth (300));
 		form->addRow (QString(), explanation);
 	};
 	_language->setObjectName ("language");
@@ -169,13 +197,16 @@ PreferencesDialog::PreferencesDialog (Preferences const& preferences, QWidget* c
 	form->addRow (Translations::tr ("Default FOV:"), _fov);
 	add_explanation (Translations::tr ("The mouse wheel changes the FOV. Changing view settings resets the current FOV."));
 	form->addRow (Translations::tr ("FOV axis:"), _axis);
-	form->addRow (Translations::tr ("Navigation:"), _navigation);
+	form->addRow (Translations::tr ("Primary mouse button:"), _navigation);
 	add_explanation (
 		Translations::tr ("Auto panning: move the pointer away from the center to turn. "
 		"Return to the center or move outside the image to stop.\n\n"
-		"Hold to pan: press the primary mouse button to set the neutral point. "
+		"Hold to pan: press the assigned mouse button to set the neutral point. "
 		"Move away to turn; return to that point or release the button to stop.")
 	);
+	form->addRow (Translations::tr ("Middle mouse button:"), _middle_navigation);
+	add_explanation (Translations::tr ("The middle button temporarily uses its assigned navigation while held. "
+		"Menus and navigation shortcuts select the primary button mode."));
 	form->addRow (Translations::tr ("Projection:"), _projection);
 	add_explanation (Translations::tr ("Small planet: zoom out to turn the panorama into a tiny planet."));
 	auto* const buttons = new QDialogButtonBox (QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
@@ -194,6 +225,7 @@ PreferencesDialog::preferences() const
 	result.default_fov = _fov->value();
 	result.fov_axis = _axis->currentIndex() == 0 ? FovAxis::Horizontal : FovAxis::Vertical;
 	result.navigation = static_cast<NavigationMode> (_navigation->currentData().toInt());
+	result.middle_navigation = static_cast<NavigationMode> (_middle_navigation->currentData().toInt());
 	result.projection = static_cast<ProjectionMode> (_projection->currentData().toInt());
 	result.language = static_cast<Language> (_language->currentData().toInt());
 	return result;

@@ -64,6 +64,7 @@ struct Preferences
 
 	Language			language	= Language::System;
 	double			hold_pan_sensitivity = 4.0;
+	NavigationMode	middle_navigation = NavigationMode::HoldToPan;
 
 	static constexpr double minimum_hold_pan_sensitivity = 0.25;
 	static constexpr double maximum_hold_pan_sensitivity = 8.0;
@@ -91,6 +92,7 @@ class PreferencesDialog final: public QDialog
 	QDoubleSpinBox*	_fov;
 	QComboBox*		_axis;
 	QComboBox*		_navigation;
+	QComboBox*		_middle_navigation;
 	QComboBox*		_projection;
 	QComboBox*		_language;
 };

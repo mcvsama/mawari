@@ -114,19 +114,27 @@ icon-theme lookup failures and previously cached misses in the desktop session.
 ## Controls
 
 - Drop one local image onto the viewer, or use **Open…** (`Ctrl+O`).
-- **Click and drag** (`Alt+D`): hold the left mouse button to move the panorama.
+Preferences assign navigation independently to the **Primary mouse button**
+and **Middle mouse button**. The existing primary-button setting is preserved;
+the middle button defaults to Hold to pan. The middle button temporarily uses
+its assigned mode while held, then returns control to the primary mode. When
+both buttons are pressed, the gesture started first stays active until its
+button is released.
+
+- **Click and drag** (`Alt+D`): hold the assigned mouse button to move the panorama.
   The cursor is hidden while the button is held.
 - **Auto panning** (`Alt+A`): move the pointer away from the center to turn continuously.
   Distance from the center controls speed; a small central area stops motion.
   Moving outside the image, pressing Escape, opening a dialog or menu, or
-  deactivating the window stops panning. Move the pointer to resume.
-- **Hold to pan** (`Alt+H`): press the primary (left) mouse button to set the neutral
+  deactivating the window stops panning. Move the pointer to resume. When assigned
+  to the middle button, this mode runs only while that button is held.
+- **Hold to pan** (`Alt+H`): press the assigned mouse button to set the neutral
   point at that position. Move away from it while holding the button to turn;
   return to that point or release the button to stop. Each press sets a new
   neutral point. The status bar's **Sensitivity** slider adjusts the response
   immediately from 25% to 800%, with a touchpad-friendly default of 400%.
-  This setting is saved and only affects Hold to pan; the slider is disabled
-  in other modes. Higher values reach useful turning speeds with shorter
+  This setting is saved and only affects Hold to pan; the slider is enabled
+  whenever either mouse button uses that mode. Higher values reach useful turning speeds with shorter
   movements, retaining the same dead zone and maximum turning speed.
   Auto panning always uses the image center. After pressing
   Escape, opening a menu or dialog, or losing focus, press the button again to
@@ -147,12 +155,15 @@ icon-theme lookup failures and previously cached misses in the desktop session.
   full screen. **Escape** exits full screen and stops panning. Leaving full
   screen restores the menu and status bars.
 
-Navigation modes are also available through **View → Navigation**. Their
-shortcuts work in full screen as well. The context menu displays the shortcuts
+The primary button's navigation mode is also selected through **View → Navigation**
+and the context menu. Alt+D, Alt+A and Alt+H affect that button; the middle
+button's assignment is selected in Preferences. Navigation shortcuts work in
+full screen as well. The context menu displays the shortcuts
 next to each navigation and projection mode.
 
 Preferences select the interface language, default FOV, its horizontal or vertical axis, the
-navigation mode and the projection. Accepting preferences applies them
+navigation modes for the primary and middle mouse buttons, and the projection.
+Accepting preferences applies them
 immediately. Changing view settings resets the current FOV; changing only the
 language preserves the current view. The selected axis stays fixed when
 resizing the window; the other angle follows the viewport's aspect ratio.
@@ -188,7 +199,7 @@ The projection choice is saved independently of the mouse navigation mode.
   up centers the sky circle; looking straight down centers the planet. In Click
   and drag, drag the image downwards to look up; in Auto panning, position the
   pointer above the image center. In Hold to pan, move above the point where
-  you pressed the primary button, keeping the button held.
+  you pressed the assigned button, keeping the button held.
 
 All three navigation modes work with either projection, including manual pitch
 and yaw adjustments while looking at the planet. The selected horizontal or
