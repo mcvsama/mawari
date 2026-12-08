@@ -142,6 +142,7 @@ button is released.
   the button and restored when the button is released or navigation is cancelled.
 - Scroll up to zoom in and down to zoom out. Small steps allow precise framing;
   Small planet keeps changes in planet size uniform even near maximum zoom-out.
+- **Ctrl+R** restores the default FOV, including in full screen.
 - Right-click for **Navigation**, **Projection**, **Reset to default FOV**, **Open…**,
   **Save image…**, **Preferences…**, and **Quit**, in that order, with a separator before Open.
 - **Save image…** (`Ctrl+S`) exports the current framing at a resolution independent
@@ -164,11 +165,12 @@ next to each navigation and projection mode.
 Preferences select the interface language, default FOV, its horizontal or vertical axis, the
 navigation modes for the primary and middle mouse buttons, and the projection.
 Accepting preferences applies them
-immediately. Changing view settings resets the current FOV; changing only the
-language preserves the current view. The selected axis stays fixed when
+immediately, preserving the current FOV within the selected projection's limits.
+The default FOV is applied on startup and with **Reset to default FOV** (`Ctrl+R`).
+Changing only the language preserves the current view. The selected axis stays fixed when
 resizing the window; the other angle follows the viewport's aspect ratio.
 Resetting FOV preserves the manual viewing angles; Small planet's automatic
-tilt follows the FOV. Opening another image resets direction and FOV.
+tilt follows the FOV. Opening another image resets direction and preserves FOV.
 
 The default language choice, **System default**, uses the first supported system
 UI language, falling back to English. The explicit choices are **English**,

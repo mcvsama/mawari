@@ -109,6 +109,12 @@ class ViewerTest: public QObject
 	projection_and_zoom();
 
 	void
+	loading_preserves_fov_data();
+
+	void
+	loading_preserves_fov();
+
+	void
 	small_sky_navigation();
 
 	void
@@ -267,12 +273,92 @@ ViewerTest::projection_and_zoom()
 	preferences.default_fov = 300.0;
 	preferences.projection = ProjectionMode::SmallPlanet;
 	view.apply_preferences (preferences);
+	view.reset_fov();
 	QCOMPARE (view.camera().projection, ProjectionMode::SmallPlanet);
 	QCOMPARE (view.camera().fov, 300.0);
 	view.set_projection_mode (ProjectionMode::Standard);
 	QCOMPARE (view.camera().fov, 150.0);
 	view.reset_fov();
 	QCOMPARE (view.camera().fov, 150.0);
+}
+
+
+void
+ViewerTest::loading_preserves_fov_data()
+{
+	QTest::addColumn<bool> ("small_planet");
+	QTest::addColumn<bool> ("vertical");
+	QTest::newRow ("standard-horizontal") << false << false;
+	QTest::newRow ("standard-vertical") << false << true;
+	QTest::newRow ("planet-horizontal") << true << false;
+	QTest::newRow ("planet-vertical") << true << true;
+}
+
+
+void
+ViewerTest::loading_preserves_fov()
+{
+	QFETCH (bool, small_planet);
+	QFETCH (bool, vertical);
+	QSettings settings;
+	settings.clear();
+	auto const clear_settings = qScopeGuard ([&] { settings.clear(); });
+	Preferences preferences;
+	preferences.default_fov = small_planet ? 300.0 : 72.5;
+	preferences.projection = small_planet ? ProjectionMode::SmallPlanet : ProjectionMode::Standard;
+	preferences.fov_axis = vertical ? FovAxis::Vertical : FovAxis::Horizontal;
+	preferences.save();
+	MainWindow window;
+	auto* const view = window.findChild<PanoramaView*>();
+	QVERIFY (view);
+	QCOMPARE (view->camera().fov, preferences.default_fov);
+	window.show();
+	window.activateWindow();
+	view->setFocus();
+	QVERIFY (QTest::qWaitForWindowActive (&window));
+	QSignalSpy loaded (view, &PanoramaView::file_loaded);
+	window.open_file (_panorama_path);
+	QTRY_COMPARE (loaded.count(), 1);
+	QCOMPARE (view->camera().fov, preferences.default_fov);
+	QWheelEvent wheel (QPointF (320, 160), view->mapToGlobal (QPoint (320, 160)), {}, { 0, 360 },
+		Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+	QApplication::sendEvent (view, &wheel);
+	auto const zoomed_fov = view->camera().fov;
+	QVERIFY (zoomed_fov < preferences.default_fov);
+	auto const next_path = _directory.filePath ("next-panorama.png");
+	QImage next_image (64, 32, QImage::Format_RGB32);
+	next_image.fill (Qt::blue);
+	QVERIFY (next_image.save (next_path));
+	window.open_file (next_path);
+	QTRY_COMPARE (loaded.count(), 2);
+	QCOMPARE (view->image_path(), next_path);
+	QCOMPARE (view->camera().fov, zoomed_fov);
+	QCOMPARE (view->camera().axis, preferences.fov_axis);
+	// The newest queued request must preserve the same FOV as a normal load.
+	window.open_file (next_path);
+	window.open_file (_panorama_path);
+	QTRY_COMPARE (loaded.count(), 3);
+	QCOMPARE (view->image_path(), _panorama_path);
+	QCOMPARE (view->camera().fov, zoomed_fov);
+	QTest::keyClick (view, Qt::Key_R, Qt::ControlModifier);
+	QCOMPARE (view->camera().fov, preferences.default_fov);
+	QApplication::sendEvent (view, &wheel);
+	QCOMPARE (view->camera().fov, zoomed_fov);
+	window.setWindowState (Qt::WindowFullScreen);
+	QVERIFY (window.menuBar()->isHidden());
+	QTest::keyClick (view, Qt::Key_R, Qt::ControlModifier);
+	QCOMPARE (view->camera().fov, preferences.default_fov);
+	QApplication::sendEvent (view, &wheel);
+	// Updating preferences changes the reset target without resetting the zoom.
+	preferences.default_fov = small_planet ? 280.0 : 80.0;
+	view->apply_preferences (preferences);
+	QCOMPARE (view->camera().fov, zoomed_fov);
+	QTest::keyClick (view, Qt::Key_R, Qt::ControlModifier);
+	QCOMPARE (view->camera().fov, preferences.default_fov);
+	QApplication::sendEvent (view, &wheel);
+	preferences.save();
+	MainWindow restarted;
+	QCOMPARE (restarted.findChild<PanoramaView*>()->camera().fov, preferences.default_fov);
 }
 
 
@@ -845,6 +931,7 @@ ViewerTest::rendering_and_input()
 	Preferences preferences;
 	preferences.default_fov = 120.0;
 	view.apply_preferences (preferences);
+	view.reset_fov();
 	view.load_file (_panorama_path);
 	QTRY_COMPARE (loaded.count(), 2);
 	drag (view, { 0, 160 }, { 640, 160 });
@@ -862,6 +949,7 @@ ViewerTest::rendering_and_input()
 	preferences.fov_axis = FovAxis::Vertical;
 	preferences.default_fov = 90.0;
 	view.apply_preferences (preferences);
+	view.reset_fov();
 	view.load_file (_panorama_path);
 	QTRY_COMPARE (loaded.count(), 3);
 	frame = view.grabFramebuffer();
@@ -876,6 +964,7 @@ ViewerTest::rendering_and_input()
 	preferences.fov_axis = FovAxis::Horizontal;
 	preferences.default_fov = 300.0;
 	view.apply_preferences (preferences);
+	view.reset_fov();
 	frame = view.grabFramebuffer();
 	QVERIFY (close_color (frame.pixelColor (320, 160), direction_color (0.0, -1.0, 0.0)));
 	QVERIFY (frame.pixelColor (100, 160).green() > 200);
@@ -892,6 +981,7 @@ ViewerTest::rendering_and_input()
 	QCOMPARE (view.camera().view_pitch(), -90.0);
 	preferences.default_fov = 90.0;
 	view.apply_preferences (preferences);
+	view.reset_fov();
 	frame = view.grabFramebuffer();
 	QVERIFY (close_color (frame.pixelColor (320, 160), direction_color (0.0, 0.0, 1.0)));
 
@@ -921,7 +1011,8 @@ ViewerTest::context_menu_and_panning()
 		QCOMPARE (actions.size(), 8);
 		QCOMPARE (actions[0]->text(), "Navigation");
 		QCOMPARE (actions[1]->text(), "Projection");
-		QCOMPARE (actions[2]->text(), "Reset to default FOV");
+		QCOMPARE (actions[2]->text(), QString ("Reset to default FOV\t")
+			+ QKeySequence (Qt::ControlModifier | Qt::Key_R).toString (QKeySequence::NativeText));
 		QVERIFY (actions[3]->isSeparator());
 		QCOMPARE (actions[4]->text(), "Open…");
 		QCOMPARE (actions[5]->text(), "Save image…");

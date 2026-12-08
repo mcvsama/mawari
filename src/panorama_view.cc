@@ -246,7 +246,7 @@ PanoramaView::commit_image()
 	_pan_origin = { 0.5, 0.5 };
 	_camera.yaw = 0.0;
 	_camera.pitch = 0.0;
-	reset_fov();
+	changed();
 	update_cursor();
 }
 
@@ -337,7 +337,6 @@ PanoramaView::apply_preferences (Preferences const& preferences)
 	set_projection_mode (preferences.projection);
 	set_navigation_mode (preferences.navigation);
 	set_middle_navigation_mode (preferences.middle_navigation);
-	reset_fov();
 }
 
 
@@ -793,7 +792,8 @@ PanoramaView::contextMenuEvent (QContextMenuEvent* const event)
 		connect (action, &QAction::triggered, this, [this, mode] { set_projection_mode (mode); });
 	}
 
-	auto* const reset = menu.addAction (Translations::tr ("Reset to default FOV"), this, &PanoramaView::reset_fov);
+	auto* const reset = menu.addAction (Translations::tr ("Reset to default FOV") + '\t'
+		+ QKeySequence (Qt::ControlModifier | Qt::Key_R).toString (QKeySequence::NativeText), this, &PanoramaView::reset_fov);
 	reset->setEnabled (has_image());
 	menu.addSeparator();
 	menu.addAction (Translations::tr ("Open…"), QKeySequence::Open, this, &PanoramaView::open_requested);

@@ -120,7 +120,7 @@ if(BUILD_TESTING)
     qt_add_executable(mawari_tests tests/viewer.test.cc)
     target_link_libraries(mawari_tests PRIVATE mawari_core Qt6::Test)
     add_test(NAME mawari_logic_tests COMMAND mawari_tests
-        fov_axis_and_limits projection_and_zoom small_sky_navigation preferences_round_trip pan_sensitivity_slider large_panorama_loading context_menu_and_panning drop_and_failed_load
+        fov_axis_and_limits projection_and_zoom loading_preserves_fov small_sky_navigation preferences_round_trip pan_sensitivity_slider large_panorama_loading context_menu_and_panning drop_and_failed_load
         full_screen_state_changes hold_to_pan_navigation mouse_button_preferences alternative_navigation
         image_read_progress loading_indicator
         export_resolution export_projection export_files_and_failures save_image_action

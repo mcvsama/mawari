@@ -53,6 +53,7 @@ MainWindow::MainWindow (QWidget* const parent):
 	resize (1100, 720);
 	setCentralWidget (_view);
 	_view->apply_preferences (_preferences);
+	_view->reset_fov();
 
 	QSettings settings;
 	restoreGeometry (settings.value ("window/geometry").toByteArray());
@@ -79,6 +80,9 @@ MainWindow::MainWindow (QWidget* const parent):
 	_view_menu->addAction (_full_screen_action);
 	connect (_full_screen_action, &QAction::triggered, this, &MainWindow::toggle_full_screen);
 	_reset_action = _view_menu->addAction (Translations::tr ("Reset to default FOV"), _view, &PanoramaView::reset_fov);
+	_reset_action->setShortcut (QKeySequence (Qt::ControlModifier | Qt::Key_R));
+	_reset_action->setAutoRepeat (false);
+	addAction (_reset_action);
 	_navigation_menu = _view_menu->addMenu (Translations::tr ("Navigation"));
 	auto* const navigation = new QActionGroup (_navigation_menu);
 
