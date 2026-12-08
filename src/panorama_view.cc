@@ -92,10 +92,16 @@ void main()
 static QString
 local_drop_path (QMimeData const* const mime)
 {
-	if (!mime->hasUrls() || mime->urls().size() != 1)
+	if (!mime->hasUrls())
 		return {};
 
-	auto const url = mime->urls().front();
+	// Native drag data is fetched lazily and may change between requests.
+	auto const urls = mime->urls();
+
+	if (urls.size() != 1)
+		return {};
+
+	auto const& url = urls.front();
 
 	if (!url.isLocalFile() || !QFileInfo (url.toLocalFile()).isFile())
 		return {};

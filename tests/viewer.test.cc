@@ -163,6 +163,9 @@ class ViewerTest: public QObject
 	drop_and_failed_load();
 
 	void
+	changing_drop_urls();
+
+	void
 	full_screen_state_changes();
 
   private:
@@ -1365,6 +1368,57 @@ ViewerTest::drop_and_failed_load()
 	QDragEnterEvent remote_enter ({ 10, 10 }, Qt::CopyAction, &remote, Qt::LeftButton, Qt::NoModifier);
 	QApplication::sendEvent (&view, &remote_enter);
 	QVERIFY (!remote_enter.isAccepted());
+}
+
+
+void
+ViewerTest::changing_drop_urls()
+{
+	// Native drag sources can return different data on successive requests.
+	class ChangingUrlsMimeData final: public QMimeData
+	{
+	  public:
+		mutable int reads = 0;
+
+	  protected:
+		QVariant
+		retrieveData (QString const& mime, QMetaType const type) const override
+		{
+			if (mime == "text/uri-list" && ++reads > 1)
+				return QVariantList {};
+
+			return QMimeData::retrieveData (mime, type);
+		}
+	};
+
+	PanoramaView view;
+	QSignalSpy loaded (&view, &PanoramaView::file_loaded);
+	ChangingUrlsMimeData disappearing;
+	disappearing.setUrls ({ QUrl::fromLocalFile (_panorama_path) });
+	QDragEnterEvent enter ({ 10, 10 }, Qt::CopyAction, &disappearing, Qt::LeftButton, Qt::NoModifier);
+	QApplication::sendEvent (&view, &enter);
+	QVERIFY (enter.isAccepted());
+	QCOMPARE (disappearing.reads, 1);
+	QDropEvent empty_drop (QPointF (10, 10), Qt::CopyAction, &disappearing, Qt::LeftButton, Qt::NoModifier);
+	QApplication::sendEvent (&view, &empty_drop);
+	QVERIFY (!empty_drop.isAccepted());
+	QCOMPARE (disappearing.reads, 2);
+	QCOMPARE (loaded.count(), 0);
+	QVERIFY (!view.has_image());
+
+	QMimeData stable;
+	stable.setUrls ({ QUrl::fromLocalFile (_panorama_path) });
+	QDragEnterEvent stable_enter ({ 10, 10 }, Qt::CopyAction, &stable, Qt::LeftButton, Qt::NoModifier);
+	QApplication::sendEvent (&view, &stable_enter);
+	QVERIFY (stable_enter.isAccepted());
+	ChangingUrlsMimeData dropping;
+	dropping.setUrls ({ QUrl::fromLocalFile (_panorama_path) });
+	QDropEvent drop (QPointF (10, 10), Qt::CopyAction, &dropping, Qt::LeftButton, Qt::NoModifier);
+	QApplication::sendEvent (&view, &drop);
+	QVERIFY (drop.isAccepted());
+	QCOMPARE (dropping.reads, 1);
+	QTRY_COMPARE (loaded.count(), 1);
+	QCOMPARE (view.image_path(), _panorama_path);
 }
 
 
