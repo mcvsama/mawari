@@ -914,21 +914,26 @@ ViewerTest::rendering_and_input()
 	QCOMPARE (failed.count(), 0);
 	auto frame = view.grabFramebuffer();
 	QVERIFY (!frame.isNull());
-	QVERIFY (close_color (frame.pixelColor (320, 160), direction_color (0.0, 0.0, 1.0)));
+	// The sample positions are in widget coordinates, but the framebuffer uses device pixels.
+	auto const sample_color = [&frame] (int const x, int const y) {
+		auto const scale = frame.devicePixelRatio();
+		return frame.pixelColor (qRound (x * scale), qRound (y * scale));
+	};
+	QVERIFY (close_color (sample_color (320, 160), direction_color (0.0, 0.0, 1.0)));
 
 	// Off-center samples verify perspective, orientation, and aspect ratio.
 	auto const x = 2.0 * 480.5 / 640.0 - 1.0;
 	auto const y = (1.0 - 2.0 * 80.5 / 320.0) * 0.5;
 	auto const length = std::sqrt (x * x + y * y + 1.0);
-	QVERIFY (close_color (frame.pixelColor (480, 80), direction_color (x / length, y / length, 1.0 / length)));
-	QVERIFY (frame.pixelColor (320, 30).green() > frame.pixelColor (320, 290).green());
-	QVERIFY (frame.pixelColor (600, 160).red() > frame.pixelColor (40, 160).red());
+	QVERIFY (close_color (sample_color (480, 80), direction_color (x / length, y / length, 1.0 / length)));
+	QVERIFY (sample_color (320, 30).green() > sample_color (320, 290).green());
+	QVERIFY (sample_color (600, 160).red() > sample_color (40, 160).red());
 
 	// Dragging the image to the right looks left.
 	drag (view, { 160, 160 }, { 480, 160 });
 	QVERIFY (view.camera().yaw < -50.0);
 	frame = view.grabFramebuffer();
-	QVERIFY (frame.pixelColor (320, 160).red() < 40);
+	QVERIFY (sample_color (320, 160).red() < 40);
 
 	// Exercise longitude wrap; the back of the sphere must remain continuous.
 	Preferences preferences;
@@ -941,7 +946,7 @@ ViewerTest::rendering_and_input()
 	drag (view, { 160, 160 }, { 480, 160 });
 	frame = view.grabFramebuffer();
 	auto const yaw = view.camera().yaw * std::numbers::pi / 180.0;
-	QVERIFY (close_color (frame.pixelColor (320, 160), direction_color (std::sin (yaw), 0.0, std::cos (yaw))));
+	QVERIFY (close_color (sample_color (320, 160), direction_color (std::sin (yaw), 0.0, std::cos (yaw))));
 
 	QWheelEvent wheel (QPointF (320, 160), view.mapToGlobal (QPoint (320, 160)), {}, { 0, 120 },
 		Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
@@ -956,11 +961,11 @@ ViewerTest::rendering_and_input()
 	view.load_file (_panorama_path);
 	QTRY_COMPARE (loaded.count(), 3);
 	frame = view.grabFramebuffer();
-	auto const vertical_color = frame.pixelColor (320, 80);
+	auto const vertical_color = sample_color (320, 80);
 	QVERIFY (vertical_color.green() > 180);
 	view.resize (320, 640);
 	frame = view.grabFramebuffer();
-	QVERIFY (close_color (frame.pixelColor (160, 160), vertical_color));
+	QVERIFY (close_color (sample_color (160, 160), vertical_color));
 
 	view.resize (640, 320);
 	preferences.projection = ProjectionMode::SmallPlanet;
@@ -969,24 +974,24 @@ ViewerTest::rendering_and_input()
 	view.apply_preferences (preferences);
 	view.reset_fov();
 	frame = view.grabFramebuffer();
-	QVERIFY (close_color (frame.pixelColor (320, 160), direction_color (0.0, -1.0, 0.0)));
-	QVERIFY (frame.pixelColor (100, 160).green() > 200);
+	QVERIFY (close_color (sample_color (320, 160), direction_color (0.0, -1.0, 0.0)));
+	QVERIFY (sample_color (100, 160).green() > 200);
 	// Equal radii must have the same latitude: the planet stays round.
-	QVERIFY (std::abs (frame.pixelColor (380, 160).green() - frame.pixelColor (320, 100).green()) < 4);
+	QVERIFY (std::abs (sample_color (380, 160).green() - sample_color (320, 100).green()) < 4);
 	// Looking up produces small sky, with the ground outside the circle.
 	drag (view, { 320, 10 }, { 320, 310 });
 	QCOMPARE (view.camera().view_pitch(), 90.0);
 	frame = view.grabFramebuffer();
-	QVERIFY (close_color (frame.pixelColor (320, 160), direction_color (0.0, 1.0, 0.0)));
-	QVERIFY (frame.pixelColor (100, 160).green() < 55);
-	QVERIFY (std::abs (frame.pixelColor (380, 160).green() - frame.pixelColor (320, 100).green()) < 4);
+	QVERIFY (close_color (sample_color (320, 160), direction_color (0.0, 1.0, 0.0)));
+	QVERIFY (sample_color (100, 160).green() < 55);
+	QVERIFY (std::abs (sample_color (380, 160).green() - sample_color (320, 100).green()) < 4);
 	drag (view, { 320, 310 }, { 320, 10 });
 	QCOMPARE (view.camera().view_pitch(), -90.0);
 	preferences.default_fov = 90.0;
 	view.apply_preferences (preferences);
 	view.reset_fov();
 	frame = view.grabFramebuffer();
-	QVERIFY (close_color (frame.pixelColor (320, 160), direction_color (0.0, 0.0, 1.0)));
+	QVERIFY (close_color (sample_color (320, 160), direction_color (0.0, 0.0, 1.0)));
 
 	// Leave a reproducible artifact for inspection when requested.
 	if (!qEnvironmentVariableIsEmpty ("MAWARI_TEST_FRAME"))
@@ -1340,7 +1345,7 @@ ViewerTest::drop_and_failed_load()
 	QSignalSpy failed (&view, &PanoramaView::load_failed);
 	QMimeData mime;
 	mime.setUrls ({ QUrl::fromLocalFile (_panorama_path) });
-	QDragEnterEvent enter ({ 10, 10 }, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+	QDragEnterEvent enter (QPoint (10, 10), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
 	QApplication::sendEvent (&view, &enter);
 	QVERIFY (enter.isAccepted());
 	QDropEvent drop (QPointF (10, 10), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
@@ -1365,7 +1370,7 @@ ViewerTest::drop_and_failed_load()
 
 	QMimeData remote;
 	remote.setUrls ({ QUrl ("https://example.com/panorama.jpg") });
-	QDragEnterEvent remote_enter ({ 10, 10 }, Qt::CopyAction, &remote, Qt::LeftButton, Qt::NoModifier);
+	QDragEnterEvent remote_enter (QPoint (10, 10), Qt::CopyAction, &remote, Qt::LeftButton, Qt::NoModifier);
 	QApplication::sendEvent (&view, &remote_enter);
 	QVERIFY (!remote_enter.isAccepted());
 }
@@ -1395,7 +1400,7 @@ ViewerTest::changing_drop_urls()
 	QSignalSpy loaded (&view, &PanoramaView::file_loaded);
 	ChangingUrlsMimeData disappearing;
 	disappearing.setUrls ({ QUrl::fromLocalFile (_panorama_path) });
-	QDragEnterEvent enter ({ 10, 10 }, Qt::CopyAction, &disappearing, Qt::LeftButton, Qt::NoModifier);
+	QDragEnterEvent enter (QPoint (10, 10), Qt::CopyAction, &disappearing, Qt::LeftButton, Qt::NoModifier);
 	QApplication::sendEvent (&view, &enter);
 	QVERIFY (enter.isAccepted());
 	QCOMPARE (disappearing.reads, 1);
@@ -1408,7 +1413,7 @@ ViewerTest::changing_drop_urls()
 
 	QMimeData stable;
 	stable.setUrls ({ QUrl::fromLocalFile (_panorama_path) });
-	QDragEnterEvent stable_enter ({ 10, 10 }, Qt::CopyAction, &stable, Qt::LeftButton, Qt::NoModifier);
+	QDragEnterEvent stable_enter (QPoint (10, 10), Qt::CopyAction, &stable, Qt::LeftButton, Qt::NoModifier);
 	QApplication::sendEvent (&view, &stable_enter);
 	QVERIFY (stable_enter.isAccepted());
 	ChangingUrlsMimeData dropping;
